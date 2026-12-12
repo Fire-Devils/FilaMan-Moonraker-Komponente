@@ -109,6 +109,9 @@ default_diameter_mm: 1.75
   senden, sobald Klipper bereit ist, Standard `True`
 - `repush_delay` (optional): Wartezeit in Sekunden vor diesem erneuten Senden, Standard
   `10.0`
+- `verify_ssl` (optional): auf `False` setzen, um die TLS-Zertifikatsprüfung des
+  FilaMan-Servers zu überspringen, Standard `True`. Nur für selbstsignierte Zertifikate im
+  Heimnetz.
 
 ### Woher der API-Schlüssel kommt
 

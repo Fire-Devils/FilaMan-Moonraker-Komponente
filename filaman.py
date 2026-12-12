@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import json
 import logging
 import math
 import re
@@ -95,6 +96,15 @@ class FilaManManager:
         self.repush_on_startup: bool = config.getboolean(
             "repush_on_startup", default=True
         )
+        # False: do not verify the TLS certificate of the FilaMan server
+        # (self-signed certificates in a home network).
+        self.verify_ssl: bool = config.getboolean("verify_ssl", default=True)
+        if not self.verify_ssl:
+            logging.warning(
+                "filaman: verify_ssl is False, TLS certificates of the FilaMan "
+                "server are NOT verified. Use only for self-signed certificates "
+                "in a trusted home network."
+            )
         # Long enough for the printer to finish its own boot-time filament
         # detection: anything pushed before that is overwritten again.
         self.repush_delay: float = config.getfloat(
@@ -843,13 +853,65 @@ class FilaManManager:
         headers: Dict[str, str] = {}
         if self.api_key:
             headers["Authorization"] = f"ApiKey {self.api_key}"
-        return await self.http_client.request(
-            method=method,
-            url=url,
+        if self.verify_ssl:
+            return await self.http_client.request(
+                method=method,
+                url=url,
+                body=body,
+                headers=headers,
+                connect_timeout=connect_timeout,
+                request_timeout=request_timeout,
+            )
+        return await self._request_unverified(
+            method, url, body, headers, connect_timeout, request_timeout
+        )
+
+    async def _request_unverified(
+        self,
+        method: str,
+        url: str,
+        body: Optional[Union[bytes, str, List[Any], Dict[str, Any]]],
+        headers: Dict[str, str],
+        connect_timeout: float,
+        request_timeout: float,
+    ) -> HttpResponse:
+        """Like http_client.request, but without TLS certificate validation.
+
+        Moonraker's http_client has no option for this, so tornado is used
+        directly and the result is wrapped in an HttpResponse.
+        """
+        from tornado.httpclient import AsyncHTTPClient, HTTPRequest
+        from tornado.httputil import HTTPHeaders
+        from .http_client import HttpResponse as _HttpResponse
+
+        method = method.upper()
+        req_headers = dict(headers)
+        if isinstance(body, (list, dict)):
+            body = json.dumps(body)
+            req_headers["Content-Type"] = "application/json"
+        if body is None and method in ("POST", "PUT", "PATCH"):
+            body = ""
+        request = HTTPRequest(
+            url,
+            method,
+            req_headers,
             body=body,
-            headers=headers,
             connect_timeout=connect_timeout,
             request_timeout=request_timeout,
+            validate_cert=False,
+        )
+        try:
+            resp = await asyncio.wait_for(
+                AsyncHTTPClient().fetch(request, raise_error=False),
+                1 + connect_timeout + request_timeout,
+            )
+        except asyncio.CancelledError:
+            raise
+        except Exception as e:
+            return _HttpResponse(url, url, 500, b"", HTTPHeaders(), e)
+        return _HttpResponse(
+            url, resp.effective_url, resp.code, resp.body or b"",
+            resp.headers, resp.error,
         )
 
     def set_extruder_spool(self, extruder: str, spool_id: Optional[int]) -> None:

@@ -104,6 +104,8 @@ default_diameter_mm: 1.75
 - `repush_on_startup` (optional): re-send all assigned spools to the printer once after
   Klipper becomes ready, default `True`
 - `repush_delay` (optional): seconds to wait before that re-push, default `10.0`
+- `verify_ssl` (optional): set to `False` to skip TLS certificate verification of the FilaMan
+  server, default `True`. Only for self-signed certificates in a home network.
 
 ### Where to get the API key
 
