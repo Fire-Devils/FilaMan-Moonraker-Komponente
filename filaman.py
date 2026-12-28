@@ -66,6 +66,26 @@ TEMPLATE_HINT_RE = re.compile(r"\{%|\{\s*secrets\b")
 # filament presence.
 _UNSET: Any = object()
 
+# Mainsail (up to v2.19) requests these on startup and shows an error for each
+# 404. Only FilaMan's "Spoolman API" plugin serves them, so without it the proxy
+# answers with these fixed Spoolman-shaped replies. Stored as JSON so that every
+# request gets fresh objects.
+SPOOLMAN_PROXY_FALLBACKS: Dict[str, str] = {
+    "/v1/info": json.dumps({
+        "version": "1.0.0",
+        "debug_mode": False,
+        "automatic_backups": False,
+        "data_dir": "",
+        "logs_dir": "",
+        "backups_dir": "",
+        "db_type": "sqlite",
+        "git_commit": None,
+        "build_date": None,
+    }),
+    "/v1/health": json.dumps({"status": "healthy"}),
+    "/v1/vendor": json.dumps([]),
+}
+
 
 class FilaManManager:
     def __init__(self, config: ConfigHelper):
@@ -1378,6 +1398,16 @@ class FilaManManager:
             )
             if response.status_code != 404 or idx == len(attempts) - 1:
                 break
+
+        if (
+            response.status_code == 404
+            and raw_method == "GET"
+            and path in SPOOLMAN_PROXY_FALLBACKS
+        ):
+            data = json.loads(SPOOLMAN_PROXY_FALLBACKS[path])
+            if not use_v2_response:
+                return data
+            return {"response": data, "response_headers": {}, "error": None}
 
         if not use_v2_response:
             response.raise_for_status()

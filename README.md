@@ -276,6 +276,8 @@ Additional Spoolman aliases are always available:
 - `POST /server/spoolman/proxy`
 - `POST /server/spoolman/repush`
 
+Mainsail up to v2.19 requests `/v1/info`, `/v1/health` and `/v1/vendor` through this proxy on startup. If FilaMan answers 404 because the "Spoolman API" plugin is not installed, the proxy returns a fixed Spoolman-shaped reply so Mainsail shows no errors.
+
 ## Remote methods
 
 - `filaman_set_active_spool`
